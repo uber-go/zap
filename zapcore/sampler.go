@@ -61,8 +61,20 @@ func fnv32a(s string) uint32 {
 	return hash
 }
 
+// _samplerEpoch anchors the nanosecond timeline that counters use for tick
+// boundaries. IncCheckReset measures an entry's time as
+// _samplerEpochNano + t.Sub(_samplerEpoch) rather than t.UnixNano(). Sub uses
+// the monotonic clock reading when both times have one, which the default
+// clock's times do, so a wall clock step (NTP, VM resume, settimeofday) does
+// not stretch the current tick. For times without a monotonic reading (e.g.
+// from a custom Clock) the value is the same as t.UnixNano().
+var (
+	_samplerEpoch     = time.Now()
+	_samplerEpochNano = _samplerEpoch.UnixNano()
+)
+
 func (c *counter) IncCheckReset(t time.Time, tick time.Duration) uint64 {
-	tn := t.UnixNano()
+	tn := _samplerEpochNano + int64(t.Sub(_samplerEpoch))
 	resetAfter := c.resetAt.Load()
 	if resetAfter > tn {
 		return c.counter.Add(1)
