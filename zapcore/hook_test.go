@@ -81,3 +81,52 @@ func TestHooks(t *testing.T) {
 		}
 	}
 }
+
+func TestHooksWithFields(t *testing.T) {
+	tests := []struct {
+		entryLevel Level
+		coreLevel  Level
+		expectCall bool
+	}{
+		{DebugLevel, InfoLevel, false},
+		{InfoLevel, InfoLevel, true},
+		{WarnLevel, InfoLevel, true},
+	}
+
+	for _, tt := range tests {
+		fac, logs := observer.New(tt.coreLevel)
+		intField := makeInt64Field("foo", 42)
+		intField2 := makeInt64Field("bar", 67)
+		callField := makeInt64Field("call", 9)
+		ent := Entry{Message: "bar", Level: tt.entryLevel}
+
+		var called int
+		f := func(e Entry, fs []Field) error {
+			called++
+			assert.Equal(t, ent, e, "Hook called with unexpected Entry.")
+			assert.Equal(t, []Field{intField, intField2, callField}, fs)
+			assert.Equal(t, 1, logs.Len(), "Wrapped core must write before the callback.")
+			return nil
+		}
+
+		h := RegisterHooksWithFields(fac, f)
+		if ce := h.With([]Field{intField}).With([]Field{intField2}).Check(ent, nil); ce != nil {
+			assert.Zero(t, called, "Check alone must not invoke the callback.")
+			assert.Zero(t, logs.Len(), "Check alone must not write.")
+			ce.Write(callField)
+		}
+
+		if tt.expectCall {
+			assert.Equal(t, 1, called, "Expected to call hook once.")
+			assert.Equal(
+				t,
+				[]observer.LoggedEntry{{Entry: ent, Context: []Field{intField, intField2, callField}}},
+				logs.AllUntimed(),
+				"Unexpected logs written out.",
+			)
+		} else {
+			assert.Equal(t, 0, called, "Didn't expect to call hook.")
+			assert.Equal(t, 0, logs.Len(), "Unexpected logs written out.")
+		}
+	}
+}

@@ -58,6 +58,16 @@ func Hooks(hooks ...func(zapcore.Entry) error) Option {
 	})
 }
 
+// HooksWithFields is similar to Hooks, but allows access to the fields in
+// addition to the entry. Fields are read-only: callbacks must not modify or
+// add fields. Zap retains bound fields separately from their encoded form and
+// copies fields for each entry, which adds memory and processing overhead.
+func HooksWithFields(hooks ...func(zapcore.Entry, []zapcore.Field) error) Option {
+	return optionFunc(func(log *Logger) {
+		log.core = zapcore.RegisterHooksWithFields(log.core, hooks...)
+	})
+}
+
 // Fields adds fields to the Logger.
 func Fields(fs ...Field) Option {
 	return optionFunc(func(log *Logger) {

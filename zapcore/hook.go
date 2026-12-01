@@ -75,3 +75,78 @@ func (h *hooked) Write(ent Entry, _ []Field) error {
 	}
 	return err
 }
+
+type hookedWithFields struct {
+	Core
+	funcs  []func(Entry, []Field) error
+	fields []Field
+}
+
+var (
+	_ Core           = (*hookedWithFields)(nil)
+	_ leveledEnabler = (*hookedWithFields)(nil)
+)
+
+// RegisterHooksWithFields is like RegisterHooks, but gives callbacks access to
+// fields bound through the wrapper and the fields passed with the entry.
+// The fields, including objects referenced by them, are read-only.
+// Unlike RegisterHooks, this retains a separate copy of bound fields alongside
+// the wrapped core's representation and copies the fields for each entry.
+func RegisterHooksWithFields(core Core, hooks ...func(Entry, []Field) error) Core {
+	return &hookedWithFields{
+		Core:  core,
+		funcs: append([]func(Entry, []Field) error(nil), hooks...),
+	}
+}
+
+func (h *hookedWithFields) Level() Level {
+	return LevelOf(h.Core)
+}
+
+func (h *hookedWithFields) Check(ent Entry, ce *CheckedEntry) *CheckedEntry {
+	// A sibling may have accepted the entry already. Register the hook only
+	// when the wrapped core adds a writer, without calling Check twice.
+	count := 0
+	if ce != nil {
+		count = len(ce.cores)
+	}
+	downstream := h.Core.Check(ent, ce)
+	if downstream == nil {
+		return ce
+	}
+	if len(downstream.cores) > count {
+		return downstream.AddCore(ent, h)
+	}
+	return downstream
+}
+
+func (h *hookedWithFields) With(fields []Field) Core {
+	// Allocate the exact size and keep the parent's context immutable when
+	// separate child cores add their own fields.
+	var child []Field
+	if n := len(h.fields) + len(fields); n > 0 {
+		child = make([]Field, n)
+		copy(child, h.fields)
+		copy(child[len(h.fields):], fields)
+	}
+	return &hookedWithFields{
+		Core:   h.Core.With(fields),
+		funcs:  h.funcs,
+		fields: child,
+	}
+}
+
+func (h *hookedWithFields) Write(ent Entry, fs []Field) error {
+	// The downstream cores are already registered, so this core only runs hooks.
+	var fields []Field
+	if n := len(h.fields) + len(fs); n > 0 {
+		fields = make([]Field, n)
+		copy(fields, h.fields)
+		copy(fields[len(h.fields):], fs)
+	}
+	var err error
+	for _, hook := range h.funcs {
+		err = multierr.Append(err, hook(ent, fields))
+	}
+	return err
+}

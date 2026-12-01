@@ -795,6 +795,29 @@ func TestLoggerHooks(t *testing.T) {
 	assert.Equal(t, int64(2), seen.Load(), "Hook saw an unexpected number of logs.")
 }
 
+func TestLoggerHooksWithFields(t *testing.T) {
+	type call struct {
+		level   zapcore.Level
+		message string
+		fields  []zapcore.Field
+	}
+	var calls []call
+	hook := func(entry zapcore.Entry, fields []zapcore.Field) error {
+		calls = append(calls, call{entry.Level, entry.Message, append([]zapcore.Field(nil), fields...)})
+		return nil
+	}
+	withLogger(t, DebugLevel, opts(HooksWithFields(hook)), func(logger *Logger, logs *observer.ObservedLogs) {
+		parent := logger.With(String("parent", "bound"))
+		parent.With(Int("child", 1)).Debug("first", Bool("call", true))
+		parent.With(Int("child", 2)).Info("second", Bool("call", false))
+		assert.Equal(t, []call{
+			{zapcore.DebugLevel, "first", []zapcore.Field{String("parent", "bound"), Int("child", 1), Bool("call", true)}},
+			{zapcore.InfoLevel, "second", []zapcore.Field{String("parent", "bound"), Int("child", 2), Bool("call", false)}},
+		}, calls)
+		assert.Equal(t, 2, logs.Len())
+	})
+}
+
 func TestLoggerConcurrent(t *testing.T) {
 	withLogger(t, DebugLevel, nil, func(logger *Logger, logs *observer.ObservedLogs) {
 		child := logger.With(String("foo", "bar"))
