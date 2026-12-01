@@ -29,12 +29,20 @@ import (
 	"testing"
 	"testing/quick"
 	"time"
+	"unicode/utf8"
 
+	"go.uber.org/zap/buffer"
 	"go.uber.org/zap/internal/bufferpool"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/multierr"
 )
+
+var _defaultEncoderConfig = EncoderConfig{
+	EncodeTime:     EpochTimeEncoder,
+	EncodeDuration: SecondsDurationEncoder,
+}
 
 func TestJSONClone(t *testing.T) {
 	// The parent encoder is created with plenty of excess capacity.
@@ -116,32 +124,52 @@ func TestJSONEncoderObjectFields(t *testing.T) {
 		{"byteString", `"k":""`, func(e Encoder) { e.AddByteString("k", []byte{}) }},
 		{"byteString", `"k":""`, func(e Encoder) { e.AddByteString("k", nil) }},
 		{"complex128", `"k":"1+2i"`, func(e Encoder) { e.AddComplex128("k", 1+2i) }},
+		{"complex128/negative_i", `"k":"1-2i"`, func(e Encoder) { e.AddComplex128("k", 1-2i) }},
 		{"complex64", `"k":"1+2i"`, func(e Encoder) { e.AddComplex64("k", 1+2i) }},
+		{"complex64/negative_i", `"k":"1-2i"`, func(e Encoder) { e.AddComplex64("k", 1-2i) }},
+		{"complex64", `"k":"2.71+3.14i"`, func(e Encoder) { e.AddComplex64("k", 2.71+3.14i) }},
 		{"duration", `"k":0.000000001`, func(e Encoder) { e.AddDuration("k", 1) }},
+		{"duration/negative", `"k":-0.000000001`, func(e Encoder) { e.AddDuration("k", -1) }},
 		{"float64", `"k":1`, func(e Encoder) { e.AddFloat64("k", 1.0) }},
 		{"float64", `"k":10000000000`, func(e Encoder) { e.AddFloat64("k", 1e10) }},
 		{"float64", `"k":"NaN"`, func(e Encoder) { e.AddFloat64("k", math.NaN()) }},
 		{"float64", `"k":"+Inf"`, func(e Encoder) { e.AddFloat64("k", math.Inf(1)) }},
 		{"float64", `"k":"-Inf"`, func(e Encoder) { e.AddFloat64("k", math.Inf(-1)) }},
+		{"float64/pi", `"k":3.141592653589793`, func(e Encoder) { e.AddFloat64("k", math.Pi) }},
 		{"float32", `"k":1`, func(e Encoder) { e.AddFloat32("k", 1.0) }},
+		{"float32", `"k":2.71`, func(e Encoder) { e.AddFloat32("k", 2.71) }},
+		{"float32", `"k":0.1`, func(e Encoder) { e.AddFloat32("k", 0.1) }},
 		{"float32", `"k":10000000000`, func(e Encoder) { e.AddFloat32("k", 1e10) }},
 		{"float32", `"k":"NaN"`, func(e Encoder) { e.AddFloat32("k", float32(math.NaN())) }},
 		{"float32", `"k":"+Inf"`, func(e Encoder) { e.AddFloat32("k", float32(math.Inf(1))) }},
 		{"float32", `"k":"-Inf"`, func(e Encoder) { e.AddFloat32("k", float32(math.Inf(-1))) }},
+		{"float32/pi", `"k":3.1415927`, func(e Encoder) { e.AddFloat32("k", math.Pi) }},
 		{"int", `"k":42`, func(e Encoder) { e.AddInt("k", 42) }},
 		{"int64", `"k":42`, func(e Encoder) { e.AddInt64("k", 42) }},
+		{"int64/min", `"k":-9223372036854775808`, func(e Encoder) { e.AddInt64("k", math.MinInt64) }},
+		{"int64/max", `"k":9223372036854775807`, func(e Encoder) { e.AddInt64("k", math.MaxInt64) }},
 		{"int32", `"k":42`, func(e Encoder) { e.AddInt32("k", 42) }},
+		{"int32/min", `"k":-2147483648`, func(e Encoder) { e.AddInt32("k", math.MinInt32) }},
+		{"int32/max", `"k":2147483647`, func(e Encoder) { e.AddInt32("k", math.MaxInt32) }},
 		{"int16", `"k":42`, func(e Encoder) { e.AddInt16("k", 42) }},
+		{"int16/min", `"k":-32768`, func(e Encoder) { e.AddInt16("k", math.MinInt16) }},
+		{"int16/max", `"k":32767`, func(e Encoder) { e.AddInt16("k", math.MaxInt16) }},
 		{"int8", `"k":42`, func(e Encoder) { e.AddInt8("k", 42) }},
+		{"int8/min", `"k":-128`, func(e Encoder) { e.AddInt8("k", math.MinInt8) }},
+		{"int8/max", `"k":127`, func(e Encoder) { e.AddInt8("k", math.MaxInt8) }},
 		{"string", `"k":"v\\"`, func(e Encoder) { e.AddString(`k`, `v\`) }},
 		{"string", `"k":"v"`, func(e Encoder) { e.AddString("k", "v") }},
 		{"string", `"k":""`, func(e Encoder) { e.AddString("k", "") }},
 		{"time", `"k":1`, func(e Encoder) { e.AddTime("k", time.Unix(1, 0)) }},
 		{"uint", `"k":42`, func(e Encoder) { e.AddUint("k", 42) }},
 		{"uint64", `"k":42`, func(e Encoder) { e.AddUint64("k", 42) }},
+		{"uint64/max", `"k":18446744073709551615`, func(e Encoder) { e.AddUint64("k", math.MaxUint64) }},
 		{"uint32", `"k":42`, func(e Encoder) { e.AddUint32("k", 42) }},
+		{"uint32/max", `"k":4294967295`, func(e Encoder) { e.AddUint32("k", math.MaxUint32) }},
 		{"uint16", `"k":42`, func(e Encoder) { e.AddUint16("k", 42) }},
+		{"uint16/max", `"k":65535`, func(e Encoder) { e.AddUint16("k", math.MaxUint16) }},
 		{"uint8", `"k":42`, func(e Encoder) { e.AddUint8("k", 42) }},
+		{"uint8/max", `"k":255`, func(e Encoder) { e.AddUint8("k", math.MaxUint8) }},
 		{"uintptr", `"k":42`, func(e Encoder) { e.AddUintptr("k", 42) }},
 		{
 			desc:     "object (success)",
@@ -220,11 +248,91 @@ func TestJSONEncoderObjectFields(t *testing.T) {
 				e.OpenNamespace("innermost")
 			},
 		},
+		{
+			desc:     "object (no nested namespace)",
+			expected: `"obj":{"obj-out":"obj-outside-namespace"},"not-obj":"should-be-outside-obj"`,
+			f: func(e Encoder) {
+				assert.NoError(t, e.AddObject("obj", maybeNamespace{false}))
+				e.AddString("not-obj", "should-be-outside-obj")
+			},
+		},
+		{
+			desc:     "object (with nested namespace)",
+			expected: `"obj":{"obj-out":"obj-outside-namespace","obj-namespace":{"obj-in":"obj-inside-namespace"}},"not-obj":"should-be-outside-obj"`,
+			f: func(e Encoder) {
+				assert.NoError(t, e.AddObject("obj", maybeNamespace{true}))
+				e.AddString("not-obj", "should-be-outside-obj")
+			},
+		},
+		{
+			desc:     "multiple open namespaces",
+			expected: `"k":{"foo":1,"middle":{"foo":2,"inner":{"foo":3}}}`,
+			f: func(e Encoder) {
+				err := e.AddObject("k", ObjectMarshalerFunc(func(enc ObjectEncoder) error {
+					e.AddInt("foo", 1)
+					e.OpenNamespace("middle")
+					e.AddInt("foo", 2)
+					e.OpenNamespace("inner")
+					e.AddInt("foo", 3)
+					return nil
+				}))
+				assert.NoError(t, err)
+			},
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
-			assertOutput(t, tt.expected, tt.f)
+			assertOutput(t, _defaultEncoderConfig, tt.expected, tt.f)
+		})
+	}
+}
+
+func TestJSONEncoderTimeFormats(t *testing.T) {
+	date := time.Date(2000, time.January, 2, 3, 4, 5, 6, time.UTC)
+
+	f := func(e Encoder) {
+		e.AddTime("k", date)
+		err := e.AddArray("a", ArrayMarshalerFunc(func(enc ArrayEncoder) error {
+			enc.AppendTime(date)
+			return nil
+		}))
+		assert.NoError(t, err)
+	}
+	tests := []struct {
+		desc     string
+		cfg      EncoderConfig
+		expected string
+	}{
+		{
+			desc: "time.Time ISO8601",
+			cfg: EncoderConfig{
+				EncodeDuration: NanosDurationEncoder,
+				EncodeTime:     ISO8601TimeEncoder,
+			},
+			expected: `"k":"2000-01-02T03:04:05.000Z","a":["2000-01-02T03:04:05.000Z"]`,
+		},
+		{
+			desc: "time.Time RFC3339",
+			cfg: EncoderConfig{
+				EncodeDuration: NanosDurationEncoder,
+				EncodeTime:     RFC3339TimeEncoder,
+			},
+			expected: `"k":"2000-01-02T03:04:05Z","a":["2000-01-02T03:04:05Z"]`,
+		},
+		{
+			desc: "time.Time RFC3339Nano",
+			cfg: EncoderConfig{
+				EncodeDuration: NanosDurationEncoder,
+				EncodeTime:     RFC3339NanoTimeEncoder,
+			},
+			expected: `"k":"2000-01-02T03:04:05.000000006Z","a":["2000-01-02T03:04:05.000000006Z"]`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.desc, func(t *testing.T) {
+			assertOutput(t, tt.cfg, tt.expected, f)
 		})
 	}
 }
@@ -313,6 +421,22 @@ func TestJSONEncoderArrays(t *testing.T) {
 				)
 			},
 		},
+		{
+			desc:     "object (no nested namespace) then string",
+			expected: `[{"obj-out":"obj-outside-namespace"},"should-be-outside-obj",{"obj-out":"obj-outside-namespace"},"should-be-outside-obj"]`,
+			f: func(arr ArrayEncoder) {
+				assert.NoError(t, arr.AppendObject(maybeNamespace{false}))
+				arr.AppendString("should-be-outside-obj")
+			},
+		},
+		{
+			desc:     "object (with nested namespace) then string",
+			expected: `[{"obj-out":"obj-outside-namespace","obj-namespace":{"obj-in":"obj-inside-namespace"}},"should-be-outside-obj",{"obj-out":"obj-outside-namespace","obj-namespace":{"obj-in":"obj-inside-namespace"}},"should-be-outside-obj"]`,
+			f: func(arr ArrayEncoder) {
+				assert.NoError(t, arr.AppendObject(maybeNamespace{true}))
+				arr.AppendString("should-be-outside-obj")
+			},
+		},
 	}
 
 	for _, tt := range tests {
@@ -324,10 +448,62 @@ func TestJSONEncoderArrays(t *testing.T) {
 					return nil
 				}))
 			}
-			assertOutput(t, `"array":`+tt.expected, func(enc Encoder) {
+			assertOutput(t, _defaultEncoderConfig, `"array":`+tt.expected, func(enc Encoder) {
 				err := f(enc)
 				assert.NoError(t, err, "Unexpected error adding array to JSON encoder.")
 			})
+		})
+	}
+}
+
+func TestJSONEncoderTimeArrays(t *testing.T) {
+	times := []time.Time{
+		time.Unix(1008720000, 0).UTC(), // 2001-12-19
+		time.Unix(1040169600, 0).UTC(), // 2002-12-18
+		time.Unix(1071619200, 0).UTC(), // 2003-12-17
+	}
+
+	tests := []struct {
+		desc    string
+		encoder TimeEncoder
+		want    string
+	}{
+		{
+			desc:    "epoch",
+			encoder: EpochTimeEncoder,
+			want:    `[1008720000,1040169600,1071619200]`,
+		},
+		{
+			desc:    "epoch millis",
+			encoder: EpochMillisTimeEncoder,
+			want:    `[1008720000000,1040169600000,1071619200000]`,
+		},
+		{
+			desc:    "iso8601",
+			encoder: ISO8601TimeEncoder,
+			want:    `["2001-12-19T00:00:00.000Z","2002-12-18T00:00:00.000Z","2003-12-17T00:00:00.000Z"]`,
+		},
+		{
+			desc:    "rfc3339",
+			encoder: RFC3339TimeEncoder,
+			want:    `["2001-12-19T00:00:00Z","2002-12-18T00:00:00Z","2003-12-17T00:00:00Z"]`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.desc, func(t *testing.T) {
+			cfg := _defaultEncoderConfig
+			cfg.EncodeTime = tt.encoder
+
+			enc := &jsonEncoder{buf: bufferpool.Get(), EncoderConfig: &cfg}
+			err := enc.AddArray("array", ArrayMarshalerFunc(func(arr ArrayEncoder) error {
+				for _, time := range times {
+					arr.AppendTime(time)
+				}
+				return nil
+			}))
+			assert.NoError(t, err)
+			assert.Equal(t, `"array":`+tt.want, enc.buf.String())
 		})
 	}
 }
@@ -336,11 +512,8 @@ func assertJSON(t *testing.T, expected string, enc *jsonEncoder) {
 	assert.Equal(t, expected, enc.buf.String(), "Encoded JSON didn't match expectations.")
 }
 
-func assertOutput(t testing.TB, expected string, f func(Encoder)) {
-	enc := &jsonEncoder{buf: bufferpool.Get(), EncoderConfig: &EncoderConfig{
-		EncodeTime:     EpochTimeEncoder,
-		EncodeDuration: SecondsDurationEncoder,
-	}}
+func assertOutput(t testing.TB, cfg EncoderConfig, expected string, f func(Encoder)) {
+	enc := NewJSONEncoder(cfg).(*jsonEncoder)
 	f(enc)
 	assert.Equal(t, expected, enc.buf.String(), "Unexpected encoder output after adding.")
 
@@ -362,10 +535,13 @@ type turducken struct{}
 func (t turducken) MarshalLogObject(enc ObjectEncoder) error {
 	return enc.AddArray("ducks", ArrayMarshalerFunc(func(arr ArrayEncoder) error {
 		for i := 0; i < 2; i++ {
-			arr.AppendObject(ObjectMarshalerFunc(func(inner ObjectEncoder) error {
+			err := arr.AppendObject(ObjectMarshalerFunc(func(inner ObjectEncoder) error {
 				inner.AddString("in", "chicken")
 				return nil
 			}))
+			if err != nil {
+				return err
+			}
 		}
 		return nil
 	}))
@@ -397,6 +573,18 @@ func (l loggable) MarshalLogArray(enc ArrayEncoder) error {
 		return errors.New("can't marshal")
 	}
 	enc.AppendBool(true)
+	return nil
+}
+
+// maybeNamespace is an ObjectMarshaler that sometimes opens a namespace
+type maybeNamespace struct{ bool }
+
+func (m maybeNamespace) MarshalLogObject(enc ObjectEncoder) error {
+	enc.AddString("obj-out", "obj-outside-namespace")
+	if m.bool {
+		enc.OpenNamespace("obj-namespace")
+		enc.AddString("obj-in", "obj-inside-namespace")
+	}
 	return nil
 }
 
@@ -476,4 +664,73 @@ func TestJSONQuick(t *testing.T) {
 	// Focus on ASCII strings.
 	check(asciiRoundTripsCorrectlyString)
 	check(asciiRoundTripsCorrectlyByteString)
+}
+
+var _stringLikeCorpus = []string{
+	"",
+	"foo",
+	"bar",
+	"a\nb",
+	"a\tb",
+	"a\\b",
+	`a"b`,
+}
+
+func FuzzSafeAppendStringLike_bytes(f *testing.F) {
+	for _, s := range _stringLikeCorpus {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if !utf8.Valid(b) {
+			t.Skip()
+		}
+
+		fuzzSafeAppendStringLike(t, string(b), func(buf *buffer.Buffer) {
+			safeAppendStringLike(
+				(*buffer.Buffer).AppendBytes,
+				utf8.DecodeRune,
+				buf,
+				b,
+			)
+		})
+	})
+}
+
+func FuzzSafeAppendStringLike_string(f *testing.F) {
+	for _, s := range _stringLikeCorpus {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		if !utf8.ValidString(s) {
+			t.Skip()
+		}
+
+		fuzzSafeAppendStringLike(t, s, func(buf *buffer.Buffer) {
+			safeAppendStringLike(
+				(*buffer.Buffer).AppendString,
+				utf8.DecodeRuneInString,
+				buf,
+				s,
+			)
+		})
+	})
+}
+
+func fuzzSafeAppendStringLike(
+	t *testing.T,
+	want string,
+	writeString func(*buffer.Buffer),
+) {
+	t.Helper()
+
+	buf := bufferpool.Get()
+	defer buf.Free()
+
+	buf.AppendByte('"')
+	writeString(buf)
+	buf.AppendByte('"')
+
+	var got string
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &got))
+	assert.Equal(t, want, got)
 }

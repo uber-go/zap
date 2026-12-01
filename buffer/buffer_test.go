@@ -24,6 +24,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -43,9 +44,12 @@ func TestBufferWrites(t *testing.T) {
 		{"AppendUint", func() { buf.AppendUint(42) }, "42"},
 		{"AppendBool", func() { buf.AppendBool(true) }, "true"},
 		{"AppendFloat64", func() { buf.AppendFloat(3.14, 64) }, "3.14"},
-		// Intenationally introduce some floating-point error.
+		// Intentionally introduce some floating-point error.
 		{"AppendFloat32", func() { buf.AppendFloat(float64(float32(3.14)), 32) }, "3.14"},
 		{"AppendWrite", func() { buf.Write([]byte("foo")) }, "foo"},
+		{"AppendTime", func() { buf.AppendTime(time.Date(2000, 1, 2, 3, 4, 5, 6, time.UTC), time.RFC3339) }, "2000-01-02T03:04:05Z"},
+		{"WriteByte", func() { buf.WriteByte('v') }, "v"},
+		{"WriteString", func() { buf.WriteString("foo") }, "foo"},
 	}
 
 	for _, tt := range tests {
@@ -67,7 +71,7 @@ func BenchmarkBuffers(b *testing.B) {
 	// bunch of extra allocations). Nevertheless, let's make sure that we're
 	// not losing any precious nanoseconds.
 	str := strings.Repeat("a", 1024)
-	slice := make([]byte, 1024)
+	slice := make([]byte, 0, 1024)
 	buf := bytes.NewBuffer(slice)
 	custom := NewPool().Get()
 	b.Run("ByteSlice", func(b *testing.B) {

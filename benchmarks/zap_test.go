@@ -116,7 +116,7 @@ func newZapLogger(lvl zapcore.Level) *zap.Logger {
 }
 
 func newSampledLogger(lvl zapcore.Level) *zap.Logger {
-	return zap.New(zapcore.NewSampler(
+	return zap.New(zapcore.NewSamplerWithOptions(
 		newZapLogger(zap.DebugLevel).Core(),
 		100*time.Millisecond,
 		10, // first
@@ -134,6 +134,7 @@ func fakeFields() []zap.Field {
 		zap.Times("times", _tenTimes),
 		zap.Object("user1", _oneUser),
 		zap.Object("user2", _oneUser),
+		zap.Object("user3", nil),
 		zap.Array("users", _tenUsers),
 		zap.Error(errExample),
 	}

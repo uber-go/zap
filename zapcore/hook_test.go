@@ -23,10 +23,12 @@ package zapcore_test
 import (
 	"testing"
 
+	//revive:disable:dot-imports
 	. "go.uber.org/zap/zapcore"
 	"go.uber.org/zap/zaptest/observer"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestHooks(t *testing.T) {
@@ -42,6 +44,10 @@ func TestHooks(t *testing.T) {
 
 	for _, tt := range tests {
 		fac, logs := observer.New(tt.coreLevel)
+
+		// sanity check
+		require.Equal(t, tt.coreLevel, LevelOf(fac), "Original logger has the wrong level")
+
 		intField := makeInt64Field("foo", 42)
 		ent := Entry{Message: "bar", Level: tt.entryLevel}
 
@@ -56,6 +62,10 @@ func TestHooks(t *testing.T) {
 		if ce := h.With([]Field{intField}).Check(ent, nil); ce != nil {
 			ce.Write()
 		}
+
+		t.Run("LevelOf", func(t *testing.T) {
+			assert.Equal(t, tt.coreLevel, LevelOf(h), "Wrapped logger has the wrong log level")
+		})
 
 		if tt.expectCall {
 			assert.Equal(t, 1, called, "Expected to call hook once.")
@@ -87,25 +97,30 @@ func TestHooksWithFields(t *testing.T) {
 		fac, logs := observer.New(tt.coreLevel)
 		intField := makeInt64Field("foo", 42)
 		intField2 := makeInt64Field("bar", 67)
+		callField := makeInt64Field("call", 9)
 		ent := Entry{Message: "bar", Level: tt.entryLevel}
 
 		var called int
 		f := func(e Entry, fs []Field) error {
 			called++
 			assert.Equal(t, ent, e, "Hook called with unexpected Entry.")
+			assert.Equal(t, []Field{intField, intField2, callField}, fs)
+			assert.Equal(t, 1, logs.Len(), "Wrapped core must write before the callback.")
 			return nil
 		}
 
 		h := RegisterHooksWithFields(fac, f)
 		if ce := h.With([]Field{intField}).With([]Field{intField2}).Check(ent, nil); ce != nil {
-			ce.Write()
+			assert.Zero(t, called, "Check alone must not invoke the callback.")
+			assert.Zero(t, logs.Len(), "Check alone must not write.")
+			ce.Write(callField)
 		}
 
 		if tt.expectCall {
 			assert.Equal(t, 1, called, "Expected to call hook once.")
 			assert.Equal(
 				t,
-				[]observer.LoggedEntry{{Entry: ent, Context: []Field{intField, intField2}}},
+				[]observer.LoggedEntry{{Entry: ent, Context: []Field{intField, intField2, callField}}},
 				logs.AllUntimed(),
 				"Unexpected logs written out.",
 			)
