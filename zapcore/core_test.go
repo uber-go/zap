@@ -22,6 +22,7 @@ package zapcore_test
 
 import (
 	"errors"
+	"io"
 	"os"
 	"testing"
 	"time"
@@ -163,4 +164,14 @@ func TestIOCoreWriteFailure(t *testing.T) {
 	err := core.Write(Entry{}, nil)
 	// Should log the error.
 	assert.Error(t, err, "Expected writing Entry to fail.")
+}
+
+func TestIOCoreWriteShortWrite(t *testing.T) {
+	core := NewCore(
+		NewJSONEncoder(testEncoderConfig()),
+		Lock(&ztest.ShortWriter{}),
+		DebugLevel,
+	)
+	err := core.Write(Entry{Message: "hello", Level: InfoLevel}, nil)
+	assert.ErrorIs(t, err, io.ErrShortWrite, "Expected short write to be reported.")
 }

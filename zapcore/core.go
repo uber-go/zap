@@ -20,6 +20,8 @@
 
 package zapcore
 
+import "io"
+
 // Core is a minimal, fast logger interface. It's designed for library authors
 // to wrap in a more user-friendly API.
 type Core interface {
@@ -96,8 +98,13 @@ func (c *ioCore) Write(ent Entry, fields []Field) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.out.Write(buf.Bytes())
+	encoded := buf.Bytes()
+	encodedLen := len(encoded)
+	n, err := c.out.Write(encoded)
 	buf.Free()
+	if err == nil && n < encodedLen {
+		err = io.ErrShortWrite
+	}
 	if err != nil {
 		return err
 	}
