@@ -327,3 +327,51 @@ func TestSamplerWithZeroThereafter(t *testing.T) {
 	assert.Equal(t, 4, int(counter.logs.Load()),
 		"Unexpected number of logs")
 }
+
+func TestSamplerWithNegativeFirst(t *testing.T) {
+	var counter countingCore
+
+	// A negative first must not disable sampling: converting it to
+	// uint64 wraps it to a huge value, so every entry passes the
+	// sampler and nothing is ever sampled out.
+	sampler := NewSamplerWithOptions(&counter, time.Minute, -5, 3)
+
+	now := time.Now()
+	for i := 0; i < 10; i++ {
+		ent := Entry{
+			Level:   InfoLevel,
+			Message: "msg",
+			Time:    now,
+		}
+		if ce := sampler.Check(ent, nil); ce != nil {
+			ce.Write()
+		}
+	}
+
+	// first=-5 clamps to 0, so only every 3rd entry is logged.
+	assert.Equal(t, 3, int(counter.logs.Load()),
+		"Unexpected number of logs")
+}
+
+func TestSamplerWithNegativeThereafter(t *testing.T) {
+	var counter countingCore
+
+	// A negative thereafter must behave like zero: log the first N
+	// entries per tick and drop the rest.
+	sampler := NewSamplerWithOptions(&counter, time.Minute, 2, -1)
+
+	now := time.Now()
+	for i := 0; i < 10; i++ {
+		ent := Entry{
+			Level:   InfoLevel,
+			Message: "msg",
+			Time:    now,
+		}
+		if ce := sampler.Check(ent, nil); ce != nil {
+			ce.Write()
+		}
+	}
+
+	assert.Equal(t, 2, int(counter.logs.Load()),
+		"Unexpected number of logs")
+}
