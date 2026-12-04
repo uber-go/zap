@@ -150,6 +150,17 @@ func SamplerHook(hook func(entry Entry, dec SamplingDecision)) SamplerOption {
 // absolute precision; under load, each tick may be slightly over- or
 // under-sampled.
 func NewSamplerWithOptions(core Core, tick time.Duration, first, thereafter int, opts ...SamplerOption) Core {
+	// Negative counts have no meaning: converting them to uint64
+	// would wrap them to huge values and silently disable sampling
+	// (negative first) or drop everything after the first N entries
+	// (negative thereafter). Clamp them to zero instead, matching the
+	// documented zero behavior.
+	if first < 0 {
+		first = 0
+	}
+	if thereafter < 0 {
+		thereafter = 0
+	}
 	s := &sampler{
 		Core:       core,
 		tick:       tick,
