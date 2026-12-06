@@ -96,7 +96,9 @@ func (ec EntryCaller) FullPath() string {
 }
 
 // TrimmedPath returns a package/file:line description of the caller,
-// preserving only the leaf directory name and file name.
+// preserving only the leaf directory name and file name. A module-cache
+// path whose leaf directory is a major-version suffix (v2@v2.0.3) also
+// keeps the preceding package directory.
 func (ec EntryCaller) TrimmedPath() string {
 	if !ec.Defined {
 		return "undefined"
@@ -114,14 +116,17 @@ func (ec EntryCaller) TrimmedPath() string {
 	//
 	// Find the last separator.
 	//
-	idx := strings.LastIndexByte(ec.File, '/')
-	if idx == -1 {
+	lastSlash := strings.LastIndexByte(ec.File, '/')
+	if lastSlash == -1 {
 		return ec.FullPath()
 	}
 	// Find the penultimate separator.
-	idx = strings.LastIndexByte(ec.File[:idx], '/')
+	idx := strings.LastIndexByte(ec.File[:lastSlash], '/')
 	if idx == -1 {
 		return ec.FullPath()
+	}
+	if majorVersionModuleDir(ec.File[idx+1 : lastSlash]) {
+		idx = strings.LastIndexByte(ec.File[:idx], '/')
 	}
 	buf := bufferpool.Get()
 	// Keep everything after the penultimate separator.
@@ -131,6 +136,27 @@ func (ec EntryCaller) TrimmedPath() string {
 	caller := buf.String()
 	buf.Free()
 	return caller
+}
+
+// majorVersionModuleDir reports whether dir is a module-cache element for a
+// major-version suffix, "v<N>@v<N>." (v2@v2.0.3, including pseudo-versions).
+func majorVersionModuleDir(dir string) bool {
+	if len(dir) < len("v0@v0.") || dir[0] != 'v' {
+		return false
+	}
+	i := 1
+	for i < len(dir) && dir[i] >= '0' && dir[i] <= '9' {
+		i++
+	}
+	if i == 1 || i >= len(dir) || dir[i] != '@' || i+1 >= len(dir) || dir[i+1] != 'v' {
+		return false
+	}
+	majorLen := i - 1
+	dot := i + 2 + majorLen
+	if dot >= len(dir) || dir[dot] != '.' {
+		return false
+	}
+	return dir[i+2:dot] == dir[1:i]
 }
 
 // An Entry represents a complete log message. The entry's structured context

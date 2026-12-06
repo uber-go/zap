@@ -94,6 +94,41 @@ func TestEntryCaller(t *testing.T) {
 			full:   "to/foo.go:42",
 			short:  "to/foo.go:42",
 		},
+		{
+			caller: NewEntryCaller(100, "/go/pkg/mod/github.com/me/go-pkg/v2@v2.0.3/pkg.go", 9, true),
+			full:   "/go/pkg/mod/github.com/me/go-pkg/v2@v2.0.3/pkg.go:9",
+			short:  "go-pkg/v2@v2.0.3/pkg.go:9",
+		},
+		{
+			caller: NewEntryCaller(100, "go-pkg/v2@v2.0.3/pkg.go", 9, true),
+			full:   "go-pkg/v2@v2.0.3/pkg.go:9",
+			short:  "go-pkg/v2@v2.0.3/pkg.go:9",
+		},
+		{
+			caller: NewEntryCaller(100, "/go/pkg/mod/github.com/me/go-pkg/v2@v2.0.1-0.20220101120000-abcdef/pkg.go", 9, true),
+			full:   "/go/pkg/mod/github.com/me/go-pkg/v2@v2.0.1-0.20220101120000-abcdef/pkg.go:9",
+			short:  "go-pkg/v2@v2.0.1-0.20220101120000-abcdef/pkg.go:9",
+		},
+		{
+			caller: NewEntryCaller(100, "/go/pkg/mod/github.com/me/go-pkg/v10@v10.1.2/pkg.go", 3, true),
+			full:   "/go/pkg/mod/github.com/me/go-pkg/v10@v10.1.2/pkg.go:3",
+			short:  "go-pkg/v10@v10.1.2/pkg.go:3",
+		},
+		{
+			caller: NewEntryCaller(100, "/go/pkg/mod/github.com/me/go-pkg/v2@v2.0.3/sub/file.go", 7, true),
+			full:   "/go/pkg/mod/github.com/me/go-pkg/v2@v2.0.3/sub/file.go:7",
+			short:  "sub/file.go:7",
+		},
+		{
+			caller: NewEntryCaller(100, "/go/pkg/mod/github.com/me/go-pkg@v1.2.3/pkg.go", 4, true),
+			full:   "/go/pkg/mod/github.com/me/go-pkg@v1.2.3/pkg.go:4",
+			short:  "go-pkg@v1.2.3/pkg.go:4",
+		},
+		{
+			caller: NewEntryCaller(100, "/go/pkg/mod/github.com/me/go-pkg/v2@v20.0.0/pkg.go", 4, true),
+			full:   "/go/pkg/mod/github.com/me/go-pkg/v2@v20.0.0/pkg.go:4",
+			short:  "v2@v20.0.0/pkg.go:4",
+		},
 	}
 
 	for _, tt := range tests {
