@@ -258,6 +258,15 @@ func TestRedirectStdLogAtFatal(t *testing.T) {
 }
 
 func TestRedirectStdLogAtInvalid(t *testing.T) {
+	initialFlags := log.Flags()
+	initialPrefix := log.Prefix()
+	log.SetFlags(log.LstdFlags | log.Lshortfile)
+	log.SetPrefix("prefix: ")
+	defer func() {
+		log.SetFlags(initialFlags)
+		log.SetPrefix(initialPrefix)
+	}()
+
 	restore, err := RedirectStdLogAt(NewNop(), zapcore.Level(99))
 	defer func() {
 		if restore != nil {
@@ -265,6 +274,8 @@ func TestRedirectStdLogAtInvalid(t *testing.T) {
 		}
 	}()
 	assert.ErrorContains(t, err, "99", "Expected level code in error message")
+	assert.Equal(t, log.LstdFlags|log.Lshortfile, log.Flags(), "Expected flags to be left unchanged.")
+	assert.Equal(t, "prefix: ", log.Prefix(), "Expected prefix to be left unchanged.")
 }
 
 func checkStdLogMessage(t *testing.T, msg string, logs *observer.ObservedLogs) {
