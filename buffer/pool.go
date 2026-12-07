@@ -24,6 +24,8 @@ import (
 	"go.uber.org/zap/internal/pool"
 )
 
+const _maxPooledCapacity = 64 << 10
+
 // A Pool is a type-safe wrapper around a sync.Pool.
 type Pool struct {
 	p *pool.Pool[*Buffer]
@@ -49,5 +51,9 @@ func (p Pool) Get() *Buffer {
 }
 
 func (p Pool) put(buf *Buffer) {
+	// An occasional large log entry should not grow the buffers kept for normal logs.
+	if buf.Cap() > _maxPooledCapacity {
+		return
+	}
 	p.p.Put(buf)
 }

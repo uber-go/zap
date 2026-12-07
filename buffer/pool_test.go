@@ -21,11 +21,28 @@
 package buffer
 
 import (
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 )
+
+func TestPoolDoesNotRetainOversizedBuffers(t *testing.T) {
+	p := NewPool()
+	largeEntry := strings.Repeat("x", 256<<10)
+	// Under the race detector sync.Pool may drop an entry on Put. Try
+	// multiple entries so the test also exercises normal pool reuse.
+	for i := 0; i < 16; i++ {
+		buf := p.Get()
+		buf.AppendString(largeEntry)
+		buf.Free()
+
+		small := p.Get()
+		assert.LessOrEqual(t, small.Cap(), 64<<10, "returned buffer retained an oversized backing slice")
+		small.Free()
+	}
+}
 
 func TestBuffers(t *testing.T) {
 	const dummyData = "dummy data"
