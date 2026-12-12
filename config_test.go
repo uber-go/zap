@@ -32,6 +32,9 @@ import (
 )
 
 func TestConfig(t *testing.T) {
+	textCfg := NewProductionConfig()
+	textCfg.Encoding = "text"
+
 	tests := []struct {
 		desc     string
 		cfg      Config
@@ -53,6 +56,13 @@ func TestConfig(t *testing.T) {
 				"INFO\t[a-z0-9_-]+/config_test.go:" + `\d+` + "\tinfo\t" + `{"k": "v", "z": "zz"}` + "\n" +
 				"WARN\t[a-z0-9_-]+/config_test.go:" + `\d+` + "\twarn\t" + `{"k": "v", "z": "zz"}` + "\n" +
 				`go.uber.org/zap.TestConfig.\w+`,
+		},
+		{
+			desc:    "production text",
+			cfg:     textCfg,
+			expectN: 2 + 100 + 1, // same sampling as production
+			expectRe: `"level"="info" "caller"="[a-z0-9_-]+/config_test.go:\d+" "msg"="info" "k"="v" "z"="zz"` + "\n" +
+				`"level"="warn" "caller"="[a-z0-9_-]+/config_test.go:\d+" "msg"="warn" "k"="v" "z"="zz"` + "\n",
 		},
 	}
 
