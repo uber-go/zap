@@ -111,6 +111,11 @@ func TestTestingWriter(t *testing.T) {
 	n, err := io.WriteString(w, "hello\n\n")
 	assert.NoError(t, err, "WriteString must not fail")
 	assert.Equal(t, 7, n)
+
+	n, err = io.WriteString(w, "world\n")
+	assert.NoError(t, err, "WriteString must not fail")
+	assert.Equal(t, 6, n)
+	ts.AssertMessages("hello\n", "world")
 }
 
 func TestTestLoggerErrorOutput(t *testing.T) {
