@@ -21,8 +21,6 @@
 package zaptest
 
 import (
-	"bytes"
-
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
 )
@@ -139,8 +137,11 @@ func (w TestingWriter) WithMarkFailed(v bool) TestingWriter {
 func (w TestingWriter) Write(p []byte) (n int, err error) {
 	n = len(p)
 
-	// Strip trailing newline because t.Log always adds one.
-	p = bytes.TrimRight(p, "\n")
+	// Strip the writer's trailing newline because t.Log always adds one.
+	// Preserve any earlier newlines that are part of the message.
+	if len(p) > 0 && p[len(p)-1] == '\n' {
+		p = p[:len(p)-1]
+	}
 
 	// Note: t.Log is safe for concurrent use.
 	w.t.Logf("%s", p)
