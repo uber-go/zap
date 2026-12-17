@@ -133,13 +133,17 @@ func decodePutURL(r *http.Request) (zapcore.Level, error) {
 
 func decodePutJSON(body io.Reader) (zapcore.Level, error) {
 	var pld struct {
-		Level *zapcore.Level `json:"level"`
+		Level *string `json:"level"`
 	}
 	if err := json.NewDecoder(body).Decode(&pld); err != nil {
 		return 0, fmt.Errorf("malformed request body: %v", err)
 	}
-	if pld.Level == nil {
+	if pld.Level == nil || *pld.Level == "" {
 		return 0, errors.New("must specify logging level")
 	}
-	return *pld.Level, nil
+	var l zapcore.Level
+	if err := l.UnmarshalText([]byte(*pld.Level)); err != nil {
+		return 0, fmt.Errorf("malformed request body: %v", err)
+	}
+	return l, nil
 }

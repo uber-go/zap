@@ -165,6 +165,12 @@ func TestAtomicLevelServeHTTP(t *testing.T) {
 			body:         `{}`,
 		},
 		{
+			desc:         "PUT JSON empty",
+			method:       http.MethodPut,
+			expectedCode: http.StatusBadRequest,
+			body:         `{"level":""}`,
+		},
+		{
 			desc:         "PUT URL encoded unspecified",
 			method:       http.MethodPut,
 			expectedCode: http.StatusBadRequest,
@@ -225,6 +231,24 @@ func TestAtomicLevelServeHTTP(t *testing.T) {
 			assert.Equal(t, tt.expectedLevel, pld.Level, "Unexpected logging level returned")
 		})
 	}
+}
+
+func TestAtomicLevelServeHTTPPutEmptyJSONPreservesLevel(t *testing.T) {
+	lvl := zap.NewAtomicLevelAt(zap.WarnLevel)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPut, "/log/level", strings.NewReader(`{"level":""}`))
+	req.Header.Set("Content-Type", "application/json")
+
+	lvl.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.Equal(t, zap.WarnLevel, lvl.Level(), "empty JSON level must not mutate current level")
+
+	var pld struct {
+		Error string `json:"error"`
+	}
+	require.NoError(t, json.NewDecoder(rec.Body).Decode(&pld))
+	assert.Equal(t, "must specify logging level", pld.Error)
 }
 
 func TestAtomicLevelServeHTTPBrokenWriter(t *testing.T) {
