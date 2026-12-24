@@ -73,8 +73,11 @@ var (
 // Write will split the input on newlines and post each line as a new log entry
 // to the logger.
 func (w *Writer) Write(bs []byte) (n int, err error) {
-	// Skip all checks if the level isn't enabled.
 	if !w.Log.Core().Enabled(w.Level) {
+		// A skipped write breaks the continuity of any buffered line.
+		if len(bs) > 0 {
+			w.buff.Reset()
+		}
 		return len(bs), nil
 	}
 
