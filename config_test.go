@@ -31,6 +31,22 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
+// Config.Build doesn't expose a close function. Close the files it opens
+// before TempDir removes them, as Windows can't delete open files.
+func tempLogPath(t *testing.T) string {
+	t.Helper()
+
+	registry := stubSinkRegistry(t)
+	registry.openFile = func(name string, flag int, perm os.FileMode) (*os.File, error) {
+		f, err := os.OpenFile(name, flag, perm)
+		if err == nil {
+			t.Cleanup(func() { assert.NoError(t, f.Close()) })
+		}
+		return f, err
+	}
+	return filepath.Join(t.TempDir(), "test.log")
+}
+
 func TestConfig(t *testing.T) {
 	tests := []struct {
 		desc     string
@@ -58,7 +74,7 @@ func TestConfig(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
-			logOut := filepath.Join(t.TempDir(), "test.log")
+			logOut := tempLogPath(t)
 
 			tt.cfg.OutputPaths = []string{logOut}
 			tt.cfg.EncoderConfig.TimeKey = "" // no timestamps in tests
@@ -195,7 +211,7 @@ func TestConfigWithSamplingHook(t *testing.T) {
 	expectDropped := 99  // 200 - 100 initial - 1 thereafter
 	expectSampled := 103 // 2 from initial + 100 + 1 thereafter
 
-	logOut := filepath.Join(t.TempDir(), "test.log")
+	logOut := tempLogPath(t)
 	cfg.OutputPaths = []string{logOut}
 	cfg.EncoderConfig.TimeKey = "" // no timestamps in tests
 	cfg.InitialFields = map[string]interface{}{"z": "zz", "k": "v"}

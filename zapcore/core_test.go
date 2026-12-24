@@ -70,6 +70,7 @@ func TestNopCore(t *testing.T) {
 func TestIOCore(t *testing.T) {
 	temp, err := os.CreateTemp(t.TempDir(), "test.log")
 	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, temp.Close()) })
 
 	// Drop timestamps for simpler assertions (timestamp encoding is tested
 	// elsewhere).
@@ -81,7 +82,6 @@ func TestIOCore(t *testing.T) {
 		temp,
 		InfoLevel,
 	).With([]Field{makeInt64Field("k", 1)})
-	defer assert.NoError(t, core.Sync(), "Expected Syncing a temp file to succeed.")
 
 	t.Run("LevelOf", func(t *testing.T) {
 		assert.Equal(t, InfoLevel, LevelOf(core), "Incorrect Core Level")
@@ -97,6 +97,7 @@ func TestIOCore(t *testing.T) {
 		ce.Write(makeInt64Field("k", 4))
 	}
 
+	assert.NoError(t, core.Sync(), "Expected Syncing a temp file to succeed.")
 	logged, err := os.ReadFile(temp.Name())
 	require.NoError(t, err, "Failed to read from temp file.")
 	require.Equal(
