@@ -157,6 +157,40 @@ func TestWriter(t *testing.T) {
 	}
 }
 
+func TestWriterLevelChange(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name     string
+		disabled string
+		want     string
+	}{
+		{"newline", " line\n", "next"},
+		{"interrupted line", " omitted ", "next"},
+		{"empty write", "", "partialnext"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			level := zap.NewAtomicLevel()
+			core, observed := observer.New(level)
+			w := Writer{Log: zap.New(core)}
+
+			io.WriteString(&w, "partial")
+			level.SetLevel(zap.WarnLevel)
+			n, err := io.WriteString(&w, tt.disabled)
+			require.NoError(t, err)
+			assert.Equal(t, len(tt.disabled), n)
+
+			level.SetLevel(zap.InfoLevel)
+			io.WriteString(&w, "next\n")
+			require.NoError(t, w.Close())
+
+			entries := observed.All()
+			require.Len(t, entries, 1)
+			assert.Equal(t, tt.want, entries[0].Message)
+		})
+	}
+}
+
 func TestWrite_Sync(t *testing.T) {
 	t.Parallel()
 
