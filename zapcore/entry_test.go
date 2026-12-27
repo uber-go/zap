@@ -176,6 +176,21 @@ func TestCheckedEntryBefore(t *testing.T) {
 		assert.Equal(t, "added", core.fields[1].Key)
 	})
 
+	t.Run("ignores nil hooks", func(t *testing.T) {
+		core := &recordingCore{}
+		var ce *CheckedEntry
+		ce = ce.Before(Entry{Message: "original"}, nil)
+		ce = ce.AddCore(Entry{}, core)
+		ce = ce.Before(Entry{}, func(ent Entry, fields []Field) (Entry, []Field) {
+			ent.Message += "-modified"
+			return ent, fields
+		})
+		ce = ce.Before(Entry{}, nil)
+		ce.Write()
+
+		assert.Equal(t, "original-modified", core.entry.Message)
+	})
+
 	t.Run("multiple hooks chain in order", func(t *testing.T) {
 		core := &recordingCore{}
 		var ce *CheckedEntry
