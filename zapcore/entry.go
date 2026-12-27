@@ -270,6 +270,7 @@ func (ce *CheckedEntry) Write(fields ...Field) {
 	for i := range ce.before {
 		ent, fields = ce.before[i](ent, fields)
 	}
+	ce.Entry = ent
 
 	var err error
 	for i := range ce.cores {
