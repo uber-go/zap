@@ -315,13 +315,16 @@ func (ce *CheckedEntry) Should(ent Entry, should CheckWriteAction) *CheckedEntry
 
 // Before adds a pre-write hook that transforms the Entry and Fields before
 // they are written to any registered Cores. Multiple hooks run in the order
-// they were added. It's safe to call this on nil CheckedEntry references.
+// they were added. Nil hooks are ignored. It's safe to call this on nil
+// CheckedEntry references.
 func (ce *CheckedEntry) Before(ent Entry, hook CheckPreWriteHook) *CheckedEntry {
 	if ce == nil {
 		ce = getCheckedEntry()
 		ce.Entry = ent
 	}
-	ce.before = append(ce.before, hook)
+	if hook != nil {
+		ce.before = append(ce.before, hook)
+	}
 	return ce
 }
 
