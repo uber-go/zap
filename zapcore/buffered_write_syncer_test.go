@@ -135,6 +135,43 @@ func TestBufferWriter(t *testing.T) {
 	})
 }
 
+type flushSignal struct {
+	bytes.Buffer
+	synced chan struct{}
+}
+
+func (s *flushSignal) Sync() error {
+	close(s.synced)
+	return nil
+}
+
+func TestBufferWriterConcurrentStop(t *testing.T) {
+	sink := &flushSignal{synced: make(chan struct{})}
+	ws := &BufferedWriteSyncer{WS: sink, Clock: ztest.NewMockClock()}
+	requireWriteWorks(t, ws)
+
+	start := make(chan struct{})
+	const callers = 32
+	done := make(chan struct{})
+	for i := 0; i < callers; i++ {
+		go func() {
+			<-start
+			assert.NoError(t, ws.Stop())
+			select {
+			case <-sink.synced:
+			default:
+				t.Error("Stop returned before the final sync")
+			}
+			done <- struct{}{}
+		}()
+	}
+	close(start)
+	for i := 0; i < callers; i++ {
+		<-done
+	}
+	assert.Equal(t, "foo", sink.String())
+}
+
 func TestBufferWriterWithoutStart(t *testing.T) {
 	t.Run("stop", func(t *testing.T) {
 		ws := &BufferedWriteSyncer{WS: AddSync(new(bytes.Buffer))}
