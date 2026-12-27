@@ -99,6 +99,9 @@ type BufferedWriteSyncer struct {
 	// Defaults to the system clock.
 	Clock Clock
 
+	// stopMu serializes Stop calls, including the final flush outside mu.
+	stopMu sync.Mutex
+
 	// unexported fields for state
 	mu          sync.Mutex
 	initialized bool // whether initialize() has run
@@ -188,6 +191,9 @@ func (s *BufferedWriteSyncer) flushLoop() {
 // Stop closes the buffer, cleans up background goroutines, and flushes
 // remaining unwritten data.
 func (s *BufferedWriteSyncer) Stop() (err error) {
+	s.stopMu.Lock()
+	defer s.stopMu.Unlock()
+
 	// Critical section.
 	stopped := func() bool {
 		s.mu.Lock()
