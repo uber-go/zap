@@ -108,7 +108,31 @@ func (enc *jsonEncoder) AddObject(key string, obj ObjectMarshaler) error {
 }
 
 func (enc *jsonEncoder) AddBinary(key string, val []byte) {
-	enc.AddString(key, base64.StdEncoding.EncodeToString(val))
+	enc.addKey(key)
+	enc.buf.AppendByte('"')
+	// Standard base64 never needs JSON escaping. Encode complete triples
+	// in bounded chunks so we avoid allocating a temporary encoded string.
+	var out [1024]byte
+	const chunk = len(out) / 4 * 3
+	n := base64.StdEncoding.EncodedLen(len(val))
+	if n > len(out) && n >= enc.buf.Cap()-enc.buf.Len() {
+		// A cold buffer needs to grow. Append the encoded value and closing
+		// quote together to avoid repeatedly growing the output buffer.
+		encoded := make([]byte, n+1)
+		base64.StdEncoding.Encode(encoded[:n], val)
+		encoded[n] = '"'
+		enc.buf.AppendBytes(encoded)
+		return
+	}
+	for len(val) > chunk {
+		base64.StdEncoding.Encode(out[:], val[:chunk])
+		enc.buf.AppendBytes(out[:])
+		val = val[chunk:]
+	}
+	n = base64.StdEncoding.EncodedLen(len(val))
+	base64.StdEncoding.Encode(out[:n], val)
+	enc.buf.AppendBytes(out[:n])
+	enc.buf.AppendByte('"')
 }
 
 func (enc *jsonEncoder) AddByteString(key string, val []byte) {
