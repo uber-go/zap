@@ -130,13 +130,11 @@ func (o *ObservedLogs) FilterFieldKey(key string) *ObservedLogs {
 }
 
 // Filter returns a copy of this ObservedLogs containing only those entries
-// for which the provided function returns true.
+// for which keep returns true. Entries logged while keep runs are excluded.
 func (o *ObservedLogs) Filter(keep func(LoggedEntry) bool) *ObservedLogs {
-	o.mu.RLock()
-	defer o.mu.RUnlock()
-
+	// Call keep outside the lock so it can log to this observer.
 	var filtered []LoggedEntry
-	for _, entry := range o.logs {
+	for _, entry := range o.All() {
 		if keep(entry) {
 			filtered = append(filtered, entry)
 		}
