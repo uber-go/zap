@@ -125,6 +125,31 @@ func TestObserverWith(t *testing.T) {
 	}, logs.All(), "expected no field sharing between With siblings")
 }
 
+func TestFilterAllowsLogging(t *testing.T) {
+	core, logs := New(zap.InfoLevel)
+	logger := zap.New(core)
+	logger.Info("before")
+	before := logs.All()
+
+	filtered := logs.Filter(func(LoggedEntry) bool {
+		done := make(chan struct{})
+		go func() {
+			logger.Info("during")
+			close(done)
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("logging blocked while the filter was running")
+		}
+		return true
+	})
+
+	assert.Equal(t, before, filtered.All())
+	require.Equal(t, 2, logs.Len())
+	assert.Equal(t, "during", logs.All()[1].Message)
+}
+
 func TestFilters(t *testing.T) {
 	logs := []LoggedEntry{
 		{
