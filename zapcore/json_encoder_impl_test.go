@@ -85,6 +85,9 @@ func TestJSONEscaping(t *testing.T) {
 		"&": "&",
 		// ASCII bell - not special-cased.
 		string(byte(0x07)): `\u0007`,
+		// Boundaries between control characters, plain ASCII, and UTF-8.
+		"\x1f \x7f\x80":    "\\u001f \x7f\\ufffd",
+		"run\x7f\u0080end": "run\x7f\u0080end",
 		// Astral-plane unicode.
 		`☃`: `☃`,
 		// Decodes to (RuneError, 1)

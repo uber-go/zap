@@ -504,6 +504,17 @@ func (enc *jsonEncoder) safeAddByteString(s []byte) {
 	)
 }
 
+// _safeASCII marks bytes that can be copied directly into a JSON string.
+// Keep all 256 entries so the scan can stop at a non-ASCII byte without
+// a separate bounds check.
+var _safeASCII = func() [256]bool {
+	var safe [256]bool
+	for c := byte(0x20); c < utf8.RuneSelf; c++ {
+		safe[c] = c != '\\' && c != '"'
+	}
+	return safe
+}()
+
 // safeAppendStringLike is a generic implementation of safeAddString and safeAddByteString.
 // It appends a string or byte slice to the buffer, escaping all special characters.
 func safeAppendStringLike[S []byte | string](
@@ -543,11 +554,12 @@ func safeAppendStringLike[S []byte | string](
 			i++
 			last = i
 		} else {
-			// Character < RuneSelf is a single-byte UTF-8 rune.
-			if s[i] >= 0x20 && s[i] != '\\' && s[i] != '"' {
-				// No escaping necessary.
-				// Skip over this character and continue.
+			if _safeASCII[s[i]] {
+				// Skip the rest of this run without checking each byte for UTF-8.
 				i++
+				for i < len(s) && _safeASCII[s[i]] {
+					i++
+				}
 				continue
 			}
 
