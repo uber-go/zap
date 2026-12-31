@@ -23,6 +23,7 @@ package zapcore_test
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,6 +71,32 @@ func generateStringSlice(n int) StringSlice {
 		output = append(output, fmt.Sprint("00000000-0000-0000-0000-0000000000", i))
 	}
 	return output
+}
+
+func BenchmarkJSONEncodeMessage(b *testing.B) {
+	enc := NewJSONEncoder(EncoderConfig{MessageKey: "msg"})
+	for _, tt := range []struct {
+		name string
+		msg  string
+	}{
+		{"short", "request completed"},
+		{"ascii", strings.Repeat("GET /v1/orders?status=completed HTTP/1.1 ", 16)},
+		{"escaped", strings.Repeat(`"path":"C:\\logs"`+"\n", 16)},
+		{"unicode", strings.Repeat("世界🌍", 16)},
+	} {
+		b.Run(tt.name, func(b *testing.B) {
+			entry := Entry{Message: tt.msg}
+			b.SetBytes(int64(len(tt.msg)))
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				buf, err := enc.EncodeEntry(entry, nil)
+				if err != nil {
+					b.Fatal(err)
+				}
+				buf.Free()
+			}
+		})
+	}
 }
 
 func BenchmarkZapJSON(b *testing.B) {
