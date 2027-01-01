@@ -101,16 +101,14 @@ type TimeEncoder func(time.Time, PrimitiveArrayEncoder)
 // EpochTimeEncoder serializes a time.Time to a floating-point number of seconds
 // since the Unix epoch.
 func EpochTimeEncoder(t time.Time, enc PrimitiveArrayEncoder) {
-	nanos := t.UnixNano()
-	sec := float64(nanos) / float64(time.Second)
+	sec := float64(t.Unix()) + float64(t.Nanosecond())/float64(time.Second)
 	enc.AppendFloat64(sec)
 }
 
 // EpochMillisTimeEncoder serializes a time.Time to a floating-point number of
 // milliseconds since the Unix epoch.
 func EpochMillisTimeEncoder(t time.Time, enc PrimitiveArrayEncoder) {
-	nanos := t.UnixNano()
-	millis := float64(nanos) / float64(time.Millisecond)
+	millis := float64(t.Unix())*1e3 + float64(t.Nanosecond())/float64(time.Millisecond)
 	enc.AppendFloat64(millis)
 }
 

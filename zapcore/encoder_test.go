@@ -22,12 +22,15 @@ package zapcore_test
 
 import (
 	"encoding/json"
+	"math"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
 	"go.yaml.in/yaml/v3"
 
 	//revive:disable:dot-imports
@@ -73,6 +76,58 @@ func humanEncoderConfig() EncoderConfig {
 
 func capitalNameEncoder(loggerName string, enc PrimitiveArrayEncoder) {
 	enc.AppendString(strings.ToUpper(loggerName))
+}
+
+func TestEpochTimeEncodersOutsideUnixNanoRange(t *testing.T) {
+	minUnixNano := time.Unix(0, math.MinInt64)
+	maxUnixNano := time.Unix(0, math.MaxInt64)
+	times := []struct {
+		name  string
+		value time.Time
+	}{
+		{name: "zero time", value: time.Time{}},
+		{name: "year 2500 with nanoseconds", value: time.Date(2500, time.January, 1, 0, 0, 0, 987654321, time.UTC)},
+		{name: "below minimum UnixNano", value: minUnixNano.Add(-time.Nanosecond)},
+		{name: "minimum UnixNano", value: minUnixNano},
+		{name: "maximum UnixNano", value: maxUnixNano},
+		{name: "above maximum UnixNano", value: maxUnixNano.Add(time.Nanosecond)},
+	}
+	encoders := []struct {
+		name    string
+		encoder TimeEncoder
+		want    func(time.Time) float64
+	}{
+		{
+			name:    "seconds",
+			encoder: EpochTimeEncoder,
+			want: func(t time.Time) float64 {
+				return float64(t.Unix()) + float64(t.Nanosecond())/float64(time.Second)
+			},
+		},
+		{
+			name:    "milliseconds",
+			encoder: EpochMillisTimeEncoder,
+			want: func(t time.Time) float64 {
+				return float64(t.Unix())*1e3 + float64(t.Nanosecond())/float64(time.Millisecond)
+			},
+		},
+	}
+
+	for _, tt := range times {
+		for _, encoder := range encoders {
+			t.Run(tt.name+"/"+encoder.name, func(t *testing.T) {
+				enc := NewJSONEncoder(EncoderConfig{
+					EncodeTime:     encoder.encoder,
+					SkipLineEnding: true,
+				})
+				buf, err := enc.EncodeEntry(Entry{}, []Field{zap.Time("t", tt.value)})
+				require.NoError(t, err)
+				want := `{"t":` + strconv.FormatFloat(encoder.want(tt.value), 'f', -1, 64) + `}`
+				assert.Equal(t, want, buf.String())
+				buf.Free()
+			})
+		}
+	}
 }
 
 func TestEncoderConfiguration(t *testing.T) {
