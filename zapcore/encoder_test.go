@@ -23,7 +23,6 @@ package zapcore_test
 import (
 	"encoding/json"
 	"math"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -81,52 +80,68 @@ func capitalNameEncoder(loggerName string, enc PrimitiveArrayEncoder) {
 func TestEpochTimeEncodersOutsideUnixNanoRange(t *testing.T) {
 	minUnixNano := time.Unix(0, math.MinInt64)
 	maxUnixNano := time.Unix(0, math.MaxInt64)
-	times := []struct {
-		name  string
-		value time.Time
+	year2500 := time.Date(2500, time.January, 1, 0, 0, 0, 987654321, time.UTC)
+
+	tests := []struct {
+		name    string
+		value   time.Time
+		seconds string
+		millis  string
 	}{
-		{name: "zero time", value: time.Time{}},
-		{name: "year 2500 with nanoseconds", value: time.Date(2500, time.January, 1, 0, 0, 0, 987654321, time.UTC)},
-		{name: "below minimum UnixNano", value: minUnixNano.Add(-time.Nanosecond)},
-		{name: "minimum UnixNano", value: minUnixNano},
-		{name: "maximum UnixNano", value: maxUnixNano},
-		{name: "above maximum UnixNano", value: maxUnixNano.Add(time.Nanosecond)},
+		{"zero time", time.Time{}, "-62135596800", "-62135596800000"},
+		{"year 2500 with nanoseconds", year2500, "16725225600.987654", "16725225600987.654"},
+		{"below minimum UnixNano", minUnixNano.Add(-time.Nanosecond), "-9223372036.854776", "-9223372036854.775"},
+		{"minimum UnixNano", minUnixNano, "-9223372036.854776", "-9223372036854.775"},
+		{"maximum UnixNano", maxUnixNano, "9223372036.854776", "9223372036854.775"},
+		{"above maximum UnixNano", maxUnixNano.Add(time.Nanosecond), "9223372036.854776", "9223372036854.775"},
 	}
-	encoders := []struct {
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assertEpochTimeEncoders(t, tt.value, tt.seconds, tt.millis)
+		})
+	}
+}
+
+func TestEpochTimeEncodersPrecision(t *testing.T) {
+	tests := []struct {
+		offset  time.Duration
+		seconds string
+		millis  string
+	}{
+		{-100 * time.Millisecond, "-0.1", "-100"},
+		{-10 * time.Millisecond, "-0.01", "-10"},
+		{-time.Millisecond, "-0.001", "-1"},
+		{-time.Nanosecond, "-0.000000001", "-0.000001"},
+		{1_016_036 * time.Microsecond, "1.016036", "1016.036"},
+		{1140 * time.Millisecond, "1.14", "1140"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.offset.String(), func(t *testing.T) {
+			assertEpochTimeEncoders(t, _epoch.Add(tt.offset), tt.seconds, tt.millis)
+		})
+	}
+}
+
+func assertEpochTimeEncoders(t *testing.T, value time.Time, seconds, millis string) {
+	t.Helper()
+	for _, tt := range []struct {
 		name    string
 		encoder TimeEncoder
-		want    func(time.Time) float64
+		want    string
 	}{
-		{
-			name:    "seconds",
-			encoder: EpochTimeEncoder,
-			want: func(t time.Time) float64 {
-				return float64(t.Unix()) + float64(t.Nanosecond())/float64(time.Second)
-			},
-		},
-		{
-			name:    "milliseconds",
-			encoder: EpochMillisTimeEncoder,
-			want: func(t time.Time) float64 {
-				return float64(t.Unix())*1e3 + float64(t.Nanosecond())/float64(time.Millisecond)
-			},
-		},
-	}
-
-	for _, tt := range times {
-		for _, encoder := range encoders {
-			t.Run(tt.name+"/"+encoder.name, func(t *testing.T) {
-				enc := NewJSONEncoder(EncoderConfig{
-					EncodeTime:     encoder.encoder,
-					SkipLineEnding: true,
-				})
-				buf, err := enc.EncodeEntry(Entry{}, []Field{zap.Time("t", tt.value)})
-				require.NoError(t, err)
-				want := `{"t":` + strconv.FormatFloat(encoder.want(tt.value), 'f', -1, 64) + `}`
-				assert.Equal(t, want, buf.String())
-				buf.Free()
+		{"seconds", EpochTimeEncoder, seconds},
+		{"milliseconds", EpochMillisTimeEncoder, millis},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			enc := NewJSONEncoder(EncoderConfig{
+				EncodeTime:     tt.encoder,
+				SkipLineEnding: true,
 			})
-		}
+			buf, err := enc.EncodeEntry(Entry{}, []Field{zap.Time("t", value)})
+			require.NoError(t, err)
+			assert.Equal(t, `{"t":`+tt.want+`}`, buf.String())
+			buf.Free()
+		})
 	}
 }
 

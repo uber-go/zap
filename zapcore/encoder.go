@@ -23,6 +23,7 @@ package zapcore
 import (
 	"encoding/json"
 	"io"
+	"math"
 	"time"
 
 	"go.uber.org/zap/buffer"
@@ -98,18 +99,30 @@ func (e *LevelEncoder) UnmarshalText(text []byte) error {
 // to a PrimitiveArrayEncoder's Append* method.
 type TimeEncoder func(time.Time, PrimitiveArrayEncoder)
 
+var (
+	_minTimeInt64 = time.Unix(0, math.MinInt64)
+	_maxTimeInt64 = time.Unix(0, math.MaxInt64)
+)
+
+func epochTime(t time.Time, unit time.Duration) float64 {
+	// Splitting seconds and nanoseconds can change rounding near the epoch.
+	// Keep the original calculation whenever UnixNano is defined.
+	if t.Before(_minTimeInt64) || t.After(_maxTimeInt64) {
+		return float64(t.Unix())*float64(time.Second/unit) + float64(t.Nanosecond())/float64(unit)
+	}
+	return float64(t.UnixNano()) / float64(unit)
+}
+
 // EpochTimeEncoder serializes a time.Time to a floating-point number of seconds
 // since the Unix epoch.
 func EpochTimeEncoder(t time.Time, enc PrimitiveArrayEncoder) {
-	sec := float64(t.Unix()) + float64(t.Nanosecond())/float64(time.Second)
-	enc.AppendFloat64(sec)
+	enc.AppendFloat64(epochTime(t, time.Second))
 }
 
 // EpochMillisTimeEncoder serializes a time.Time to a floating-point number of
 // milliseconds since the Unix epoch.
 func EpochMillisTimeEncoder(t time.Time, enc PrimitiveArrayEncoder) {
-	millis := float64(t.Unix())*1e3 + float64(t.Nanosecond())/float64(time.Millisecond)
-	enc.AppendFloat64(millis)
+	enc.AppendFloat64(epochTime(t, time.Millisecond))
 }
 
 // EpochNanosTimeEncoder serializes a time.Time to an integer number of
